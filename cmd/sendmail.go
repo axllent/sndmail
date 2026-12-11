@@ -15,6 +15,9 @@ var (
 	recipientsFromMessage bool
 
 	fromAddress string
+
+	// set via `-r`, an obsolete alias of `-f`
+	fromAddressObsolete string
 )
 
 // Standard sendmail via the CLI
@@ -32,6 +35,10 @@ func sendmail() {
 
 		// inject a new blank line below body
 		body = append(body, []byte("\r\n")...)
+	}
+
+	if fromAddress == "" {
+		fromAddress = fromAddressObsolete
 	}
 
 	if fromAddress == "" {
