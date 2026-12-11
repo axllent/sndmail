@@ -19,11 +19,6 @@ import (
 // before closing. It does not apply while a message is being relayed.
 const smtpdIdleTimeout = time.Minute
 
-// maxMessageSize is the maximum message size (in bytes) accepted in an SMTP
-// session, advertised to the client via the EHLO SIZE extension.
-// It is a variable so tests can lower it.
-var maxMessageSize = 50 << 20
-
 // SMTP transaction struct
 type smtpTransaction struct {
 	// MailFrom is set once a MAIL command has been accepted. From may still

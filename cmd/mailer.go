@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -16,6 +18,28 @@ import (
 
 	"github.com/lithammer/shortuuid"
 )
+
+// maxMessageSize is the maximum message size (in bytes) accepted, both from
+// standard input and in an SMTP session (where it is advertised via the EHLO
+// SIZE extension). It is a variable so tests can lower it.
+var maxMessageSize = 50 << 20
+
+// errMessageTooLarge is returned when a message exceeds maxMessageSize
+var errMessageTooLarge = errors.New("message exceeds maximum size")
+
+// Read a message from r, returning errMessageTooLarge if it exceeds maxMessageSize
+func readMessage(r io.Reader) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, int64(maxMessageSize)+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if len(body) > maxMessageSize {
+		return nil, errMessageTooLarge
+	}
+
+	return body, nil
+}
 
 // SMTP wrapper will send and optionally log the transaction
 func smtpWrapper(from string, to []string, message []byte) error {
