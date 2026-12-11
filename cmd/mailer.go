@@ -24,6 +24,10 @@ func smtpWrapper(from string, to []string, message []byte) error {
 		return err
 	}
 
+	// Bcc recipients are delivered via the SMTP envelope, so the header must
+	// never be sent, otherwise all recipients can see the Bcc addresses.
+	msg = stripBccHeaders(msg)
+
 	code, response, err := smtpSend(from, to, msg)
 
 	if config.LogFile != "" {
@@ -192,6 +196,48 @@ func injectMissingHeaders(body []byte, from string) ([]byte, error) {
 	}
 
 	return body, nil
+}
+
+// Remove any Bcc and Resent-Bcc headers (including folded continuation lines)
+// from the message header section. The rest of the message is left untouched.
+func stripBccHeaders(msg []byte) []byte {
+	out := make([]byte, 0, len(msg))
+	skipping := false
+	rest := msg
+
+	for len(rest) > 0 {
+		line := rest
+		if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+			line = rest[:i+1]
+		}
+
+		// a blank line marks the end of the header section
+		if len(bytes.TrimRight(line, "\r\n")) == 0 {
+			break
+		}
+
+		if line[0] == ' ' || line[0] == '\t' {
+			// folded continuation of the previous header
+			if !skipping {
+				out = append(out, line...)
+			}
+		} else {
+			colon := bytes.IndexByte(line, ':')
+			if colon < 0 {
+				// not a header, so the header section has ended
+				break
+			}
+			name := string(bytes.TrimRight(line[:colon], " \t"))
+			skipping = strings.EqualFold(name, "Bcc") || strings.EqualFold(name, "Resent-Bcc")
+			if !skipping {
+				out = append(out, line...)
+			}
+		}
+
+		rest = rest[len(line):]
+	}
+
+	return append(out, rest...)
 }
 
 // error parser for SMTP response messages
