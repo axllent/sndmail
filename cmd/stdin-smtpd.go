@@ -47,7 +47,11 @@ func stdinSMTPD() {
 	for {
 		// Scans a line from Stdin(Console)
 		if !scanner.Scan() {
-			// stdin closed or read error
+			if err := scanner.Err(); err != nil {
+				writeSMTP(421, fmt.Sprintf("4.4.2 %s Error: %v", config.Hostname, err))
+				os.Exit(1)
+			}
+			// stdin closed
 			writeSMTP(421, fmt.Sprintf("4.4.2 %s Error: connection closed", config.Hostname))
 			os.Exit(0)
 		}
