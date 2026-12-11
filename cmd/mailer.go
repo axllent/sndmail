@@ -58,15 +58,43 @@ func smtpWrapper(from string, to []string, message []byte) error {
 // smtpTimeout is the timeout for establishing an SMTP connection.
 const smtpTimeout = 15 * time.Second
 
+// smtpIOTimeout is the maximum time any single read or write on the SMTP
+// connection may take, so a stalled relay cannot block sndmail indefinitely.
+// It is a variable so tests can shorten it.
+var smtpIOTimeout = 30 * time.Second
+
+// deadlineConn sets a fresh deadline before every read and write, acting as an
+// idle timeout: slow but progressing transfers continue, stalled ones fail.
+type deadlineConn struct {
+	net.Conn
+	timeout time.Duration
+}
+
+func (c *deadlineConn) Read(b []byte) (int, error) {
+	if err := c.SetReadDeadline(time.Now().Add(c.timeout)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Read(b)
+}
+
+func (c *deadlineConn) Write(b []byte) (int, error) {
+	if err := c.SetWriteDeadline(time.Now().Add(c.timeout)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Write(b)
+}
+
 // Send via SMTP
 func smtpSend(from string, to []string, msg []byte) (int, string, error) {
-	addr := fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)
+	addr := net.JoinHostPort(config.SMTPHost, strconv.Itoa(config.SMTPPort))
 
 	dialer := &net.Dialer{Timeout: smtpTimeout}
-	conn, err := dialer.DialContext(context.Background(), "tcp", addr)
+	rawConn, err := dialer.DialContext(context.Background(), "tcp", addr)
 	if err != nil {
 		return 0, "", err
 	}
+
+	conn := &deadlineConn{Conn: rawConn, timeout: smtpIOTimeout}
 
 	c, err := smtp.NewClient(conn, config.SMTPHost)
 	if err != nil {
