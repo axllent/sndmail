@@ -2,8 +2,8 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
-	"io"
 	"net/mail"
 	"os"
 	"strings"
@@ -15,11 +15,18 @@ var (
 	recipientsFromMessage bool
 
 	fromAddress string
+
+	// set via `-r`, an obsolete alias of `-f`
+	fromAddressObsolete string
 )
 
 // Standard sendmail via the CLI
 func sendmail() {
-	body, err := io.ReadAll(os.Stdin)
+	body, err := readMessage(os.Stdin)
+	if errors.Is(err, errMessageTooLarge) {
+		fmt.Fprintf(os.Stderr, "%s of %d bytes\n", err, maxMessageSize)
+		os.Exit(11)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error reading stdin")
 		os.Exit(11)
@@ -32,6 +39,10 @@ func sendmail() {
 
 		// inject a new blank line below body
 		body = append(body, []byte("\r\n")...)
+	}
+
+	if fromAddress == "" {
+		fromAddress = fromAddressObsolete
 	}
 
 	if fromAddress == "" {

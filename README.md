@@ -37,3 +37,14 @@ If you want to install it without the symlink, you can use the `NO_SENDMAIL` env
 ```bash
 sudo NO_SENDMAIL=true sh < <(curl -sL https://raw.githubusercontent.com/axllent/sndmail/develop/install.sh)
 ```
+
+## Configuration
+
+By default, sndmail reads its configuration from `/etc/sndmail.conf` or `/usr/local/etc/sndmail.conf` (the first one found), and an optional aliases file from `/etc/aliases` or `/usr/local/etc/aliases`.
+
+An alternate configuration file can be specified with `-C <file>`, or with the `SNDMAIL_CONFIG` environment variable (`-C` takes precedence). When either is used, the file must exist, and an `aliases` file in the same directory is used in preference to the default locations. For example:
+
+```bash
+sndmail -C ./sndmail.conf -bs
+SNDMAIL_CONFIG=./sndmail.conf sndmail -t < message.eml
+```

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -17,12 +19,44 @@ import (
 	"github.com/lithammer/shortuuid"
 )
 
+// maxMessageSize is the maximum message size (in bytes) accepted, both from
+// standard input and in an SMTP session (where it is advertised via the EHLO
+// SIZE extension). It is a variable so tests can lower it.
+var maxMessageSize = 50 << 20
+
+// errMessageTooLarge is returned when a message exceeds maxMessageSize
+var errMessageTooLarge = errors.New("message exceeds maximum size")
+
+// Read a message from r, returning errMessageTooLarge if it exceeds maxMessageSize
+func readMessage(r io.Reader) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, int64(maxMessageSize)+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if len(body) > maxMessageSize {
+		return nil, errMessageTooLarge
+	}
+
+	return body, nil
+}
+
 // SMTP wrapper will send and optionally log the transaction
 func smtpWrapper(from string, to []string, message []byte) error {
-	msg, err := injectMissingHeaders(message, from)
+	// the null sender (<>) cannot be used for a missing From header
+	headerFrom := from
+	if headerFrom == "" {
+		headerFrom = config.From
+	}
+
+	msg, err := injectMissingHeaders(message, headerFrom)
 	if err != nil {
 		return err
 	}
+
+	// Bcc recipients are delivered via the SMTP envelope, so the header must
+	// never be sent, otherwise all recipients can see the Bcc addresses.
+	msg = stripBccHeaders(msg)
 
 	code, response, err := smtpSend(from, to, msg)
 
@@ -54,15 +88,43 @@ func smtpWrapper(from string, to []string, message []byte) error {
 // smtpTimeout is the timeout for establishing an SMTP connection.
 const smtpTimeout = 15 * time.Second
 
+// smtpIOTimeout is the maximum time any single read or write on the SMTP
+// connection may take, so a stalled relay cannot block sndmail indefinitely.
+// It is a variable so tests can shorten it.
+var smtpIOTimeout = 30 * time.Second
+
+// deadlineConn sets a fresh deadline before every read and write, acting as an
+// idle timeout: slow but progressing transfers continue, stalled ones fail.
+type deadlineConn struct {
+	net.Conn
+	timeout time.Duration
+}
+
+func (c *deadlineConn) Read(b []byte) (int, error) {
+	if err := c.SetReadDeadline(time.Now().Add(c.timeout)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Read(b)
+}
+
+func (c *deadlineConn) Write(b []byte) (int, error) {
+	if err := c.SetWriteDeadline(time.Now().Add(c.timeout)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Write(b)
+}
+
 // Send via SMTP
 func smtpSend(from string, to []string, msg []byte) (int, string, error) {
-	addr := fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)
+	addr := net.JoinHostPort(config.SMTPHost, strconv.Itoa(config.SMTPPort))
 
 	dialer := &net.Dialer{Timeout: smtpTimeout}
-	conn, err := dialer.DialContext(context.Background(), "tcp", addr)
+	rawConn, err := dialer.DialContext(context.Background(), "tcp", addr)
 	if err != nil {
 		return 0, "", err
 	}
+
+	conn := &deadlineConn{Conn: rawConn, timeout: smtpIOTimeout}
 
 	c, err := smtp.NewClient(conn, config.SMTPHost)
 	if err != nil {
@@ -192,6 +254,48 @@ func injectMissingHeaders(body []byte, from string) ([]byte, error) {
 	}
 
 	return body, nil
+}
+
+// Remove any Bcc and Resent-Bcc headers (including folded continuation lines)
+// from the message header section. The rest of the message is left untouched.
+func stripBccHeaders(msg []byte) []byte {
+	out := make([]byte, 0, len(msg))
+	skipping := false
+	rest := msg
+
+	for len(rest) > 0 {
+		line := rest
+		if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+			line = rest[:i+1]
+		}
+
+		// a blank line marks the end of the header section
+		if len(bytes.TrimRight(line, "\r\n")) == 0 {
+			break
+		}
+
+		if line[0] == ' ' || line[0] == '\t' {
+			// folded continuation of the previous header
+			if !skipping {
+				out = append(out, line...)
+			}
+		} else {
+			colon := bytes.IndexByte(line, ':')
+			if colon < 0 {
+				// not a header, so the header section has ended
+				break
+			}
+			name := string(bytes.TrimRight(line[:colon], " \t"))
+			skipping = strings.EqualFold(name, "Bcc") || strings.EqualFold(name, "Resent-Bcc")
+			if !skipping {
+				out = append(out, line...)
+			}
+		}
+
+		rest = rest[len(line):]
+	}
+
+	return append(out, rest...)
 }
 
 // error parser for SMTP response messages
