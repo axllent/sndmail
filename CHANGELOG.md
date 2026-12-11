@@ -2,6 +2,28 @@
 
 Notable changes to sndmail will be documented in this file.
 
+## [v1.2.0]
+
+### Chore
+- Update Go dependencies
+
+### Fix
+- Handle scanner errors in stdinSMTPD function
+- Parse values of sendmail flags so they are not treated as recipients
+- Add I/O timeout to SMTP connection so a stalled relay cannot hang sndmail
+- Accept remaining sendmail flags so their values are not treated as recipients
+- Correct -bs mode EHLO response, timeout race, long lines and SMTP replies
+- Limit message size read from standard input
+
+### Test
+- Use SNDMAIL_CONFIG in integration tests
+
+### Security
+- Do not load config or aliases from the current working directory
+- Strip Bcc headers before sending to prevent disclosure of Bcc recipients
+- Refuse LOGIN auth over unencrypted connections to remote servers
+
+
 ## [v1.1.2]
 
 ### Chore
