@@ -103,7 +103,7 @@ func fakeSMTP(t *testing.T) (port int, result chan [2]string) {
 					w("250 ok")
 					continue
 				}
-				data.WriteString(line + "\n")
+				_, _ = data.WriteString(line + "\n")
 				continue
 			}
 			switch {
