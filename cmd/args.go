@@ -27,19 +27,29 @@ func initArgs() {
 		fmt.Printf("sndmail %s: sendmail emulator (https://github.com/axllent/sndmail)\n\n", Version)
 		fmt.Printf("Usage: %s [flags] [recipients] < message\n\n", os.Args[0])
 		fmt.Println(`Options:
+  -A val       Ignored
   -B type      Ignored
   -bm          Read mail from standard input (default)
   -bs          Handle SMTP commands on standard input
   -C file      Use alternate configuration file (or set SNDMAIL_CONFIG)
+  -c           Ignored
+  -D file      Ignored
   -d val       Ignored
   -F name      Ignored
   -f addr      Set the envelope sender address
+  -G           Ignored
+  -h hops      Ignored
+  -I           Ignored
   -i           Ignored
   -L tag       Ignored
+  -M val       Ignored
   -m           Ignored
   -N dsn       Ignored
   -n           Ignored
+  -O opt=val   Ignored
   -o opt       Ignored
+  -Q reason    Ignored
+  -s           Ignored
   -em          Ignored
   -ep          Ignored
   -eq          Ignored
@@ -52,6 +62,8 @@ func initArgs() {
   -V envid     Ignored
   -v           Ignored
   -X file      Ignored
+  -x           Ignored
+  --help       Display this help
   --version    Display version and update information
   --update     Update sndmail to the latest version`)
 	}
@@ -60,19 +72,30 @@ func initArgs() {
 	// multiple characters), we use pflag in order to artificially handle `-bs`.
 	// Flags which take a value in sendmail must also take a value here,
 	// otherwise the value is left over and treated as a recipient.
+	pflag.StringP("long-A", "A", "", "Ignored")
 	pflag.StringP("long-B", "B", "", "Ignored")
 	// handles -bm & -bs
 	pflag.StringP("long-b", "b", "", "Handle SMTP commands on standard input")
 	pflag.StringVarP(&configFile, "long-C", "C", "", "Use alternate configuration file")
+	pflag.BoolP("long-c", "c", false, "Ignored")
+	pflag.StringP("long-D", "D", "", "Ignored")
 	pflag.StringP("long-d", "d", "", "Ignored")
 	pflag.StringP("long-from", "F", "", "Ignored")
 	pflag.StringVarP(&fromAddress, "from", "f", "", "Set the envelope sender address")
+	pflag.BoolP("long-G", "G", false, "Ignored")
+	// -h is the hop count in sendmail, so help is only available via --help
+	pflag.StringP("long-h", "h", "", "Ignored")
+	pflag.BoolP("long-I", "I", false, "Ignored")
 	pflag.BoolP("long-i", "i", false, "Ignored")
 	pflag.StringP("long-L", "L", "", "Ignored")
+	pflag.StringP("long-M", "M", "", "Ignored")
 	pflag.BoolP("long-m", "m", false, "Ignored")
 	pflag.StringP("long-N", "N", "", "Ignored")
 	pflag.BoolP("long-n", "n", false, "Ignored")
+	pflag.StringP("long-O", "O", "", "Ignored")
 	pflag.StringP("long-o", "o", "", "Ignored")
+	pflag.StringP("long-Q", "Q", "", "Ignored")
+	pflag.BoolP("long-s", "s", false, "Ignored")
 	pflag.StringP("long-e", "e", "", "Ignored")
 	pflag.StringP("long-p", "p", "", "Ignored")
 	// -q may be used with or without an (attached) interval, eg: -q or -q1h
@@ -86,7 +109,8 @@ func initArgs() {
 	pflag.StringP("long-V", "V", "", "Ignored")
 	pflag.BoolP("long-v", "v", false, "Ignored")
 	pflag.StringP("long-X", "X", "", "Ignored")
-	pflag.BoolP("help", "h", false, "")
+	pflag.BoolP("long-x", "x", false, "Ignored")
+	pflag.Bool("help", false, "")
 	pflag.BoolVar(&displayVersion, "version", false, "Display version information")
 	pflag.BoolVar(&doUpdate, "update", false, "Update sndmail to the latest version")
 
