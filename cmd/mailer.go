@@ -19,7 +19,13 @@ import (
 
 // SMTP wrapper will send and optionally log the transaction
 func smtpWrapper(from string, to []string, message []byte) error {
-	msg, err := injectMissingHeaders(message, from)
+	// the null sender (<>) cannot be used for a missing From header
+	headerFrom := from
+	if headerFrom == "" {
+		headerFrom = config.From
+	}
+
+	msg, err := injectMissingHeaders(message, headerFrom)
 	if err != nil {
 		return err
 	}
