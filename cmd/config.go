@@ -12,7 +12,13 @@ import (
 
 var (
 	config Config
+
+	// configFile is an explicit config file path set via `-C <file>`
+	configFile string
 )
+
+// configEnvVar is the environment variable which can specify the config file path
+const configEnvVar = "SNDMAIL_CONFIG"
 
 // Config struct
 type Config struct {
@@ -31,8 +37,13 @@ type Config struct {
 
 // Generate the config
 func initConfig() error {
+	explicitConf := explicitConfigFile()
+
 	// load from sndmail.conf if exists
-	v := loadFromConfigFile()
+	v, err := loadFromConfigFile(explicitConf)
+	if err != nil {
+		return err
+	}
 
 	config.SMTPHost = v["smtp-host"]
 
@@ -47,7 +58,7 @@ func initConfig() error {
 	config.Auth = strings.ToLower(v["auth-type"])
 	config.Username = v["auth-user"]
 	config.Password = v["auth-pass"]
-	config.Aliases = loadAliasMap()
+	config.Aliases = loadAliasMap(explicitConf)
 	if config.From == "" {
 		config.From = v["from"]
 	}
@@ -56,8 +67,19 @@ func initConfig() error {
 	return nil
 }
 
-// Load the configuration file (if found)
-func loadFromConfigFile() map[string]string {
+// Return the explicitly configured config file path, if any. The `-C` flag
+// takes precedence over the SNDMAIL_CONFIG environment variable.
+func explicitConfigFile() string {
+	if configFile != "" {
+		return configFile
+	}
+
+	return os.Getenv(configEnvVar)
+}
+
+// Load the configuration file. If explicitConf is set, that file must exist
+// and be readable, otherwise the default paths are searched (if found).
+func loadFromConfigFile(explicitConf string) (map[string]string, error) {
 	config.Hostname = "localhost"
 	hostname, err := os.Hostname()
 	if err == nil {
@@ -85,14 +107,24 @@ func loadFromConfigFile() map[string]string {
 		"log-file":       "",
 	}
 
-	confFile, err := findConfig("sndmail.conf")
-	if err != nil {
-		return c
+	confFile := explicitConf
+	if confFile != "" {
+		if !isFile(confFile) {
+			return c, fmt.Errorf("config file %s not found", confFile)
+		}
+	} else {
+		confFile, err = findConfig("sndmail.conf")
+		if err != nil {
+			return c, nil
+		}
 	}
 
 	file, err := os.Open(confFile) // #nosec
 	if err != nil {
-		return c
+		if explicitConf != "" {
+			return c, fmt.Errorf("error opening config file: %w", err)
+		}
+		return c, nil
 	}
 	defer func() { _ = file.Close() }()
 
@@ -116,19 +148,34 @@ func loadFromConfigFile() map[string]string {
 	}
 
 	if err := scanner.Err(); err != nil {
-		return c
+		if explicitConf != "" {
+			return c, fmt.Errorf("error reading config file: %w", err)
+		}
+		return c, nil
 	}
 
-	return c
+	return c, nil
 }
 
-// Load an aliases map if aliases file is found
-func loadAliasMap() map[string]string {
+// Load an aliases map if aliases file is found. If an explicit config file
+// is used, an aliases file in the same directory takes precedence over the
+// default paths.
+func loadAliasMap(explicitConf string) map[string]string {
 	c := map[string]string{}
 
-	aliasFile, err := findConfig("aliases")
-	if err != nil {
-		return c
+	aliasFile := ""
+	if explicitConf != "" {
+		if f := filepath.Join(filepath.Dir(explicitConf), "aliases"); isFile(f) {
+			aliasFile = f
+		}
+	}
+
+	if aliasFile == "" {
+		var err error
+		aliasFile, err = findConfig("aliases")
+		if err != nil {
+			return c
+		}
 	}
 
 	file, err := os.Open(aliasFile) // #nosec
@@ -164,9 +211,12 @@ func strToBool(v string) bool {
 	return v == "true" || v == "yes" || v == "y" || v == "1"
 }
 
-// FindConfig will attempt to locate a file within default paths
+// FindConfig will attempt to locate a file within default paths.
+// The current working directory is intentionally not searched: sendmail is
+// invoked from arbitrary (potentially attacker-writable) directories, and a
+// config file there could redirect mail or set an arbitrary log-file path.
 func findConfig(name string) (string, error) {
-	paths := []string{".", "/etc", "/usr/local/etc"}
+	paths := []string{"/etc", "/usr/local/etc"}
 
 	for _, p := range paths {
 		test := filepath.Join(p, name)

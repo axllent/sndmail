@@ -29,7 +29,7 @@ func initArgs() {
   -B     	Ignored
   -bm    	Read mail from standard input (default)
   -bs    	Handle SMTP commands on standard input
-  -C     	Ignored
+  -C file	Use alternate configuration file (or set SNDMAIL_CONFIG)
   -d     	Ignored
   -F     	Ignored
   -f     	Set the envelope sender address
@@ -60,7 +60,7 @@ func initArgs() {
 	pflag.BoolP("long-B", "B", false, "Ignored")
 	// handles -bm & -bs
 	pflag.StringP("long-b", "b", "", "Handle SMTP commands on standard input")
-	pflag.BoolP("long-C", "C", false, "Ignored")
+	pflag.StringVarP(&configFile, "long-C", "C", "", "Use alternate configuration file")
 	pflag.BoolP("long-d", "d", false, "Ignored")
 	pflag.StringP("long-from", "F", "", "Ignored")
 	pflag.StringVarP(&fromAddress, "from", "f", "", "Set the envelope sender address")
